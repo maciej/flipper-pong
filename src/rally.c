@@ -140,19 +140,19 @@ static void move_ball_y(RallyGame* game, int delta) {
     }
 }
 
-static bool paddle_hit(RallyGame* game) {
+static RallyEvent paddle_hit(RallyGame* game) {
     const Difficulty* level = &levels[game->difficulty];
     bool player_side = game->ball_dx < 0;
     int face = player_side ? PlayerFace : CpuFace;
     int distance = player_side ? game->ball_x - face : face - game->ball_x;
     int incoming = abs_int(game->ball_dx);
-    if(distance <= 0 || distance > incoming) return false;
+    if(distance <= 0 || distance > incoming) return RallyNoEvent;
 
     int impact_y = reflect_y(game->ball_y + game->ball_dy * distance / incoming);
     int paddle_y = player_side ? game->player_y : game->cpu_y;
     int reach = (level->height / 2 + RallyBallRadius) * RallyUnit;
     int offset = impact_y - paddle_y;
-    if(abs_int(offset) > reach) return false;
+    if(abs_int(offset) > reach) return RallyNoEvent;
 
     int speed = clamp(incoming + level->speed_gain, level->speed.serve, level->speed.max);
     game->ball_dx = player_side ? speed : -speed;
@@ -166,27 +166,29 @@ static bool paddle_hit(RallyGame* game) {
     game->ball_x = face + game->ball_dx * remaining / incoming;
     move_ball_y(game, game->ball_dy * remaining / incoming);
     if(player_side) reset_cpu_aim(game);
-    return true;
+    return player_side ? RallyPlayerHit : RallyCpuHit;
 }
 
-void rally_tick(RallyGame* game) {
-    if(game->screen != RallyCourt) return;
+RallyEvent rally_tick(RallyGame* game) {
+    if(game->screen != RallyCourt) return RallyNoEvent;
     move_paddles(game);
     if(game->serve_ticks > 0) {
         game->serve_ticks--;
-        return;
+        return RallyNoEvent;
     }
 
-    if(paddle_hit(game)) return;
+    RallyEvent hit = paddle_hit(game);
+    if(hit != RallyNoEvent) return hit;
 
     game->ball_x += game->ball_dx;
     if(game->ball_x < -RallyBallRadius * RallyUnit ||
        game->ball_x >= (RallyWidth + RallyBallRadius) * RallyUnit) {
         point(game, game->ball_x > 0);
-        return;
+        return RallyBallOut;
     }
 
     move_ball_y(game, game->ball_dy);
+    return RallyNoEvent;
 }
 
 bool rally_update_input(RallyGame* game, uint32_t now_ms) {

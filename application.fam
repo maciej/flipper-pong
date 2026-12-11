@@ -3,7 +3,7 @@ App(
     name="Paddle Rally",
     apptype=FlipperAppType.EXTERNAL,
     entry_point="paddle_rally_app",
-    requires=["gui"],
+    requires=["gui", "notification"],
     sources=["src/*.c"],
     stack_size=3 * 1024,
     fap_author="maciej",

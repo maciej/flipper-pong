@@ -85,7 +85,8 @@ static void input_timing_checks(void) {
     game.ball_x = -RallyBallRadius * RallyUnit;
     game.ball_dx = -22;
     rally_input(&game, RallyOk, RallyPress, 0);
-    rally_tick(&game);
+    assert(rally_tick(&game) == RallyBallOut);
+    assert(rally_tick(&game) == RallyNoEvent);
     rally_input(&game, RallyOk, RallyRelease, 100);
     assert(game.screen == RallyFinished);
     tap_ok(&game, 200);
@@ -141,7 +142,7 @@ static void collision_checks(void) {
     game.ball_y = game.player_y + reach + 1;
     game.ball_dx = -22;
     game.ball_dy = 0;
-    rally_tick(&game);
+    assert(rally_tick(&game) == RallyNoEvent);
     assert(game.ball_x == face && game.ball_dx < 0);
     game.down_held = true;
     rally_tick(&game);
@@ -153,9 +154,20 @@ static void collision_checks(void) {
     game.ball_y = game.player_y + reach - 5;
     game.ball_dx = -22;
     game.ball_dy = 10;
-    rally_tick(&game);
+    assert(rally_tick(&game) == RallyPlayerHit);
     assert(game.ball_dx == 24 && game.ball_dy == 30);
     assert(game.ball_x == face + 12 && game.ball_y == game.player_y + reach + 15);
+
+    game.ball_x = (RallyCpuX - RallyBallRadius) * RallyUnit - 1;
+    game.ball_y = game.cpu_y;
+    game.ball_dy = 0;
+    assert(rally_tick(&game) == RallyCpuHit);
+    assert(rally_tick(&game) == RallyNoEvent);
+
+    game.ball_x = RallyWidth * RallyUnit;
+    game.ball_dx = 22;
+    assert(rally_tick(&game) == RallyBallOut);
+    assert(rally_tick(&game) == RallyNoEvent);
 }
 
 static bool pixel(const uint8_t* frame, int x, int y) {

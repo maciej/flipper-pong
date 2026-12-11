@@ -4,6 +4,35 @@
 #include <furi_hal.h>
 #include <gui/gui.h>
 #include <input/input.h>
+#include <notification/notification_messages.h>
+
+static const NotificationMessage hit_tone = {
+    .type = NotificationMessageTypeSoundOn,
+    .data.sound = {.frequency = 880.0f, .volume = 0.15f},
+};
+static const NotificationMessage out_tone = {
+    .type = NotificationMessageTypeSoundOn,
+    .data.sound = {.frequency = 330.0f, .volume = 0.15f},
+};
+// Override all three channels, including the green charging indicator.
+static const NotificationSequence player_color = {
+    &message_red_0, &message_green_0, &message_blue_255, &message_do_not_reset, NULL};
+static const NotificationSequence cpu_color = {
+    &message_red_255, &message_green_0, &message_blue_0, &message_do_not_reset, NULL};
+static const NotificationSequence paddle_hit = {&hit_tone, &message_delay_25, NULL};
+static const NotificationSequence ball_out = {&out_tone, &message_delay_100, NULL};
+
+static void feedback(NotificationApp* notifications, RallyEvent event) {
+    switch(event) {
+    case RallyPlayerHit:
+    case RallyCpuHit:
+        notification_message(notifications, event == RallyPlayerHit ? &player_color : &cpu_color);
+        notification_message(notifications, &paddle_hit);
+        break;
+    case RallyBallOut: notification_message(notifications, &ball_out); break;
+    case RallyNoEvent: break;
+    }
+}
 
 enum { InputChanged = 1u << 0 };
 
@@ -54,6 +83,7 @@ int32_t paddle_rally_app(void* context) {
     ViewPort* viewport = view_port_alloc();
     view_port_draw_callback_set(viewport, draw, &app);
     view_port_input_callback_set(viewport, input, &app);
+    NotificationApp* notifications = furi_record_open(RECORD_NOTIFICATION);
     Gui* gui = furi_record_open(RECORD_GUI);
     gui_add_view_port(gui, viewport, GuiLayerFullscreen);
 
@@ -63,6 +93,7 @@ int32_t paddle_rally_app(void* context) {
         int32_t remaining = (int32_t)(deadline - furi_get_tick());
         uint32_t wait = remaining > 0 ? (uint32_t)remaining : 0;
         uint32_t flags = furi_thread_flags_wait(InputChanged, FuriFlagWaitAny, wait);
+        RallyEvent event = RallyNoEvent;
         bool changed = !(flags & FuriFlagError);
 
         furi_mutex_acquire(app.lock, FuriWaitForever);
@@ -74,7 +105,7 @@ int32_t paddle_rally_app(void* context) {
         if(rally_update_input(&app.game, now)) changed = true;
         if((int32_t)(now - deadline) >= 0) {
             if(app.game.screen == RallyCourt) {
-                rally_tick(&app.game);
+                event = rally_tick(&app.game);
                 changed = true;
             }
             deadline += period;
@@ -84,11 +115,15 @@ int32_t paddle_rally_app(void* context) {
         if(changed) rally_render(&app.game, app.pixels);
         furi_mutex_release(app.lock);
         if(changed) view_port_update(viewport);
+        feedback(notifications, event);
     }
 
     gui_remove_view_port(gui, viewport);
     view_port_free(viewport);
     furi_record_close(RECORD_GUI);
+    // Restore the system LED and finish queued notifications before unloading the FAP.
+    notification_message_block(notifications, &sequence_reset_rgb);
+    furi_record_close(RECORD_NOTIFICATION);
     furi_mutex_free(app.lock);
     return 0;
 }

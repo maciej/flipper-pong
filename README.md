@@ -18,6 +18,10 @@ keeps the current score.
 
 ## Flipper
 
+Each paddle hit makes a short, quiet tick. The LED stays blue after your
+return and red after the CPU’s until the next hit or you quit. A lower, longer tone marks
+the ball going out on either side.
+
 Install [uFBT](https://github.com/flipperdevices/flipperzero-ufbt) and select the
 SDK that matches your Flipper's firmware. Run `ufbt` from the repository root.
 Copy `dist/paddle_rally.fap` to the SD card's `apps/Games` folder, or run
