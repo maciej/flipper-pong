@@ -25,6 +25,11 @@ typedef enum { RallyCourt, RallySettings, RallyFinished } RallyScreen;
 typedef enum { RallyUp, RallyDown, RallyOk, RallyBack } RallyButton;
 typedef enum { RallyPress, RallyRelease } RallyAction;
 
+// Horizontal ball speeds in fixed-point units per tick.
+typedef struct {
+    int serve, max;
+} RallyBallSpeed;
+
 typedef struct {
     int ball_x, ball_y;
     int ball_dx, ball_dy;
@@ -43,6 +48,7 @@ void rally_tick(RallyGame* game);
 void rally_input(RallyGame* game, RallyButton button, RallyAction action, uint32_t now_ms);
 bool rally_update_input(RallyGame* game, uint32_t now_ms);
 int rally_paddle_height(RallyDifficulty difficulty);
+RallyBallSpeed rally_ball_speed(RallyDifficulty difficulty);
 void rally_render(const RallyGame* game, uint8_t frame[RallyFramebufferBytes]);
 
 #endif

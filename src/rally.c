@@ -12,18 +12,23 @@ enum {
 
 typedef struct {
     int height;
-    int serve_speed, max_speed;
+    RallyBallSpeed speed;
+    int speed_gain;
     int cpu_speed, cpu_wakes_at, cpu_reaction, cpu_spread, cpu_lookahead;
 } Difficulty;
 
 static const Difficulty levels[RallyDifficultyCount] = {
-    [RallyEasy] = {23, 18, 26, 9, 83, 10, 18, 0},
-    [RallyMedium] = {17, 22, 34, 17, 63, 7, 7, 28},
-    [RallyHard] = {13, 30, 43, 25, 59, 5, 5, 55},
+    [RallyEasy] = {21, {10, 16}, 1, 9, 83, 10, 18, 0},
+    [RallyMedium] = {17, {22, 34}, 2, 17, 63, 7, 7, 28},
+    [RallyHard] = {13, {30, 43}, 3, 25, 59, 5, 5, 55},
 };
 
 int rally_paddle_height(RallyDifficulty difficulty) {
     return levels[difficulty].height;
+}
+
+RallyBallSpeed rally_ball_speed(RallyDifficulty difficulty) {
+    return levels[difficulty].speed;
 }
 
 static int clamp(int value, int lower, int upper) {
@@ -59,11 +64,11 @@ static void reset_cpu_aim(RallyGame* game) {
 }
 
 static void serve(RallyGame* game, int direction, int delay, bool center_paddles) {
-    const Difficulty* level = &levels[game->difficulty];
+    int speed = rally_ball_speed(game->difficulty).serve;
     game->ball_x = RallyWidth / 2 * RallyUnit;
     game->ball_y = CenterY;
-    game->ball_dx = direction * level->serve_speed;
-    int vertical = level->serve_speed * (35 + (int)(next_random(game) % 31)) / 100;
+    game->ball_dx = direction * speed;
+    int vertical = speed * (35 + (int)(next_random(game) % 31)) / 100;
     game->ball_dy = next_random(game) & 1 ? vertical : -vertical;
     game->serve_ticks = delay;
     game->cpu_target = CenterY;
@@ -143,7 +148,7 @@ static bool paddle_hit(RallyGame* game, int x_next) {
     int offset = impact_y - paddle_y;
     if(abs_int(offset) > reach) return false;
 
-    int speed = clamp(abs_int(game->ball_dx) + 2, level->serve_speed, level->max_speed);
+    int speed = clamp(abs_int(game->ball_dx) + level->speed_gain, level->speed.serve, level->speed.max);
     game->ball_x = 2 * face - x_next;
     game->ball_dx = player_side ? speed : -speed;
     game->ball_y = impact_y;

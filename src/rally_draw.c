@@ -1,5 +1,6 @@
 #include "rally.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static const uint8_t letter_rows[26][7] = {
@@ -44,11 +45,13 @@ static void rectangle(uint8_t* frame, int x, int y, int width, int height, bool 
 
 static void text(uint8_t* frame, int x, int y, const char* string, int size, bool black) {
     static const uint8_t dash[7] = {0, 0, 0, 31, 0, 0, 0};
+    static const uint8_t slash[7] = {1, 1, 2, 4, 8, 16, 16};
     for(; *string; string++, x += 6 * size) {
         const uint8_t* rows = NULL;
         if(*string >= 'A' && *string <= 'Z') rows = letter_rows[*string - 'A'];
         if(*string >= '0' && *string <= '9') rows = digit_rows[*string - '0'];
         if(*string == '-') rows = dash;
+        if(*string == '/') rows = slash;
         if(!rows) continue;
         for(int row = 0; row < 7; row++) {
             for(int col = 0; col < 5; col++) {
@@ -103,6 +106,11 @@ static void court(const RallyGame* game, uint8_t* frame) {
     rectangle(frame, x - RallyBallRadius, y - RallyBallRadius, 3, 3, true);
 }
 
+static int pixels_per_second(int speed) {
+    int divisor = RallyUnit * RallyTickMs;
+    return (speed * 1000 + divisor / 2) / divisor;
+}
+
 static void settings(const RallyGame* game, uint8_t* frame) {
     static const char* const names[] = {"EASY", "MEDIUM", "HARD"};
     centered(frame, 3, "DIFFICULTY", 1, true);
@@ -110,11 +118,23 @@ static void settings(const RallyGame* game, uint8_t* frame) {
     for(int i = 0; i < RallyDifficultyCount; i++) {
         int y = 16 + i * 11;
         bool selected = i == (int)game->selection;
-        if(selected) rectangle(frame, 27, y - 1, 74, 10, true);
-        centered(frame, y, names[i], 1, !selected);
-        if(i == (int)game->difficulty) rectangle(frame, 106, y + 2, 3, 3, true);
+        if(selected) rectangle(frame, 2, y - 1, 44, 9, true);
+        text(frame, 4, y, names[i], 1, !selected);
+        if(i == (int)game->difficulty) rectangle(frame, 41, y + 2, 3, 3, !selected);
     }
-    centered(frame, 54, "OK APPLY   BACK EXIT", 1, true);
+
+    rectangle(frame, 49, 16, 1, 36, true);
+    char value[24];
+    text(frame, 55, 16, "PADDLE SIZE", 1, true);
+    snprintf(value, sizeof(value), "%d PX", rally_paddle_height(game->selection));
+    text(frame, 55, 25, value, 1, true);
+
+    RallyBallSpeed speed = rally_ball_speed(game->selection);
+    text(frame, 55, 36, "BALL SPEED", 1, true);
+    snprintf(value, sizeof(value), "%d-%d PX/S", pixels_per_second(speed.serve), pixels_per_second(speed.max));
+    text(frame, 55, 45, value, 1, true);
+
+    centered(frame, 56, "OK APPLY   BACK EXIT", 1, true);
 }
 
 void rally_render(const RallyGame* game, uint8_t frame[RallyFramebufferBytes]) {

@@ -10,9 +10,11 @@ the CPU is on the right. First to seven wins.
 - **Tap OK** after a match for a rematch.
 - **Press Back** on any screen to quit and return to the previous Flipper screen.
 
-Medium is the default. Difficulty adjusts ball speed, paddle length, and the
-CPU's reaction. Applying a different difficulty starts a fresh serve and keeps
-the current score.
+Medium is the default. Settings preview the paddle height and the ball's
+horizontal speed range for the selected difficulty. The ball speeds up on each
+paddle hit, with larger increases at higher difficulties. Difficulty also affects
+the CPU's reaction. Applying a different difficulty starts a fresh serve and
+keeps the current score.
 
 ## Flipper
 

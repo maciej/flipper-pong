@@ -16,6 +16,14 @@ static void tap_ok(RallyGame* game, uint32_t now_ms) {
     rally_input(game, RallyOk, RallyRelease, now_ms + 100);
 }
 
+static void select_difficulty(RallyGame* game, RallyDifficulty difficulty) {
+    rally_input(game, RallyOk, RallyPress, 0);
+    rally_input(game, RallyOk, RallyRelease, RallyOkHoldMs);
+    if(difficulty == RallyEasy) rally_input(game, RallyUp, RallyPress, RallyOkHoldMs);
+    if(difficulty == RallyHard) rally_input(game, RallyDown, RallyPress, RallyOkHoldMs);
+    tap_ok(game, RallyOkHoldMs);
+}
+
 static void menu_checks(void) {
     RallyGame game;
     rally_init(&game, 47);
@@ -71,6 +79,34 @@ static void back_checks(void) {
     }
 }
 
+static void speed_checks(void) {
+    const int gains[] = {1, 2, 3};
+    int player_face = (RallyPlayerX + RallyPaddleWidth - 1 + RallyBallRadius) * RallyUnit;
+    for(int i = 0; i < RallyDifficultyCount; i++) {
+        RallyGame game;
+        rally_init(&game, 47);
+        select_difficulty(&game, (RallyDifficulty)i);
+        assert(game.difficulty == (RallyDifficulty)i);
+
+        RallyBallSpeed speed = rally_ball_speed(game.difficulty);
+        assert((game.ball_dx < 0 ? -game.ball_dx : game.ball_dx) == speed.serve);
+        game.serve_ticks = 0;
+        int incoming = speed.serve;
+        for(int hit = 0; hit < 10; hit++) {
+            game.ball_x = player_face + 1;
+            game.ball_y = game.player_y;
+            game.ball_dx = -incoming;
+            game.ball_dy = 0;
+            rally_tick(&game);
+            int expected = incoming + gains[i];
+            if(expected > speed.max) expected = speed.max;
+            assert(game.ball_dx == expected);
+            incoming = game.ball_dx;
+        }
+        assert(incoming == speed.max);
+    }
+}
+
 static bool pixel(const uint8_t* frame, int x, int y) {
     return frame[y * (RallyWidth / 8) + x / 8] & (1u << (x % 8));
 }
@@ -87,10 +123,14 @@ static void render_checks(void) {
     rally_update_input(&game, RallyOkHoldMs);
     rally_render(&game, other);
     assert(memcmp(frame, other, sizeof(frame)) != 0);
-    assert(pixel(other, 28, 27));
+    assert(pixel(other, 2, 27));
     rally_input(&game, RallyDown, RallyPress, RallyOkHoldMs);
     rally_render(&game, frame);
-    assert(memcmp(frame, other, sizeof(frame)) != 0);
+    assert(pixel(frame, 2, 38) && !pixel(frame, 2, 27));
+    assert(pixel(frame, 41, 29));
+    // Both readings update while Medium is still active.
+    assert(pixel(other, 65, 25) != pixel(frame, 65, 25));
+    assert(pixel(other, 59, 46) != pixel(frame, 59, 46));
 }
 
 // A virtual player refreshes its aim periodically and only moves at the D-pad speed.
@@ -111,11 +151,7 @@ static Results simulate(RallyDifficulty difficulty, int reaction, int lead, int 
     for(unsigned seed = 1; seed <= Matches; seed++) {
         RallyGame game;
         rally_init(&game, seed * 2654435761u);
-        rally_input(&game, RallyOk, RallyPress, 0);
-        rally_input(&game, RallyOk, RallyRelease, RallyOkHoldMs);
-        if(difficulty == RallyEasy) rally_input(&game, RallyUp, RallyPress, RallyOkHoldMs);
-        if(difficulty == RallyHard) rally_input(&game, RallyDown, RallyPress, RallyOkHoldMs);
-        tap_ok(&game, RallyOkHoldMs);
+        select_difficulty(&game, difficulty);
         int target = game.player_y;
         unsigned point_ticks = 0;
         unsigned previous_total = 0;
@@ -156,6 +192,7 @@ static Results simulate(RallyDifficulty difficulty, int reaction, int lead, int 
 int main(void) {
     menu_checks();
     back_checks();
+    speed_checks();
     render_checks();
     const char* names[] = {"Easy", "Medium", "Hard"};
     double shares[RallyDifficultyCount];
