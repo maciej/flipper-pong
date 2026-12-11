@@ -25,14 +25,11 @@ static void menu_checks(void) {
     int paused_y = game.ball_y;
     for(int i = 0; i < 50; i++) rally_tick(&game);
     assert(game.ball_x == paused_x && game.ball_y == paused_y);
-    rally_input(&game, RallyUp, RallyPress);
-    assert(game.selection == RallyEasy);
-    rally_input(&game, RallyBack, RallyShort);
-    assert(game.screen == RallyCourt && game.difficulty == RallyMedium);
-    assert(game.ball_x == paused_x && game.ball_y == paused_y && !game.exit_requested);
     game.player_score = 3;
     game.cpu_score = 5;
-    rally_input(&game, RallyOk, RallyLong);
+    rally_input(&game, RallyUp, RallyPress);
+    assert(game.selection == RallyEasy);
+    rally_input(&game, RallyDown, RallyPress);
     rally_input(&game, RallyDown, RallyPress);
     assert(game.selection == RallyHard);
     rally_input(&game, RallyOk, RallyShort);
@@ -42,8 +39,17 @@ static void menu_checks(void) {
     rally_input(&game, RallyOk, RallyShort);
     assert(game.screen == RallyCourt && game.difficulty == RallyHard);
     assert(game.player_score == 0 && game.cpu_score == 0);
-    rally_input(&game, RallyBack, RallyShort);
-    assert(game.exit_requested);
+}
+
+static void back_checks(void) {
+    const RallyScreen screens[] = {RallyCourt, RallySettings, RallyFinished};
+    for(unsigned i = 0; i < sizeof(screens) / sizeof(screens[0]); i++) {
+        RallyGame game;
+        rally_init(&game, 47);
+        game.screen = screens[i];
+        rally_input(&game, RallyBack, RallyPress);
+        assert(game.exit_requested && game.screen == screens[i]);
+    }
 }
 
 static bool pixel(const uint8_t* frame, int x, int y) {
@@ -128,6 +134,7 @@ static Results simulate(RallyDifficulty difficulty, int reaction, int lead, int 
 
 int main(void) {
     menu_checks();
+    back_checks();
     render_checks();
     const char* names[] = {"Easy", "Medium", "Hard"};
     double shares[RallyDifficultyCount];

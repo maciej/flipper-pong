@@ -22,9 +22,13 @@ static void draw(Canvas* canvas, void* context) {
 
 static void input(InputEvent* event, void* context) {
     Display* display = context;
-    if(event->key == InputKeyUp || event->key == InputKeyDown || event->key == InputKeyOk ||
-       event->key == InputKeyBack) {
-        if(event->type != InputTypeRepeat) furi_message_queue_put(display->input, event, 0);
+    if(event->key == InputKeyBack) {
+        if(event->type == InputTypePress) furi_message_queue_put(display->input, event, 0);
+    } else if(event->key == InputKeyUp || event->key == InputKeyDown || event->key == InputKeyOk) {
+        // Keep the last slot available for Back when the controls fill the queue.
+        if(event->type != InputTypeRepeat && furi_message_queue_get_space(display->input) > 1) {
+            furi_message_queue_put(display->input, event, 0);
+        }
     }
 }
 
@@ -48,7 +52,7 @@ int32_t paddle_rally_app(void* context) {
     UNUSED(context);
     Display display = {
         .lock = furi_mutex_alloc(FuriMutexTypeNormal),
-        .input = furi_message_queue_alloc(32, sizeof(InputEvent)),
+        .input = furi_message_queue_alloc(33, sizeof(InputEvent)),
     };
     RallyGame game;
     rally_init(&game, furi_hal_random_get());
@@ -62,13 +66,16 @@ int32_t paddle_rally_app(void* context) {
 
     uint32_t period = furi_ms_to_ticks(RallyTickMs);
     uint32_t deadline = furi_get_tick() + period;
-    while(!game.exit_requested) {
+    while(true) {
         InputEvent event;
         int32_t remaining = (int32_t)(deadline - furi_get_tick());
         bool changed = furi_message_queue_get(
                            display.input, &event, remaining > 0 ? (uint32_t)remaining : 0) ==
                        FuriStatusOk;
-        if(changed) handle_input(&game, event);
+        if(changed) {
+            handle_input(&game, event);
+            if(game.exit_requested) break;
+        }
         uint32_t now = furi_get_tick();
         if((int32_t)(now - deadline) >= 0) {
             if(game.screen == RallyCourt) {
@@ -79,7 +86,7 @@ int32_t paddle_rally_app(void* context) {
             // Do not fast-forward a rally if firmware stalls for more than two frames.
             if((int32_t)(now - deadline) >= (int32_t)period) deadline = now + period;
         }
-        if(changed && !game.exit_requested) {
+        if(changed) {
             furi_mutex_acquire(display.lock, FuriWaitForever);
             rally_render(&game, display.pixels);
             furi_mutex_release(display.lock);

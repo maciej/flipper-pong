@@ -5,8 +5,9 @@ the CPU is on the right. First to seven wins.
 
 - **Up / Down** move your paddle. Aim near a paddle edge to send the ball back at a steeper angle.
 - **Hold OK** to pause and open difficulty settings. Choose Easy, Medium, or
-  Hard with Up / Down. Tap OK to apply or Back to resume without applying.
-- **Tap OK** after a match for a rematch. **Back** from the court exits.
+  Hard with Up / Down. Tap OK to apply and return to the game.
+- **Tap OK** after a match for a rematch.
+- **Press Back** on any screen to quit and return to the previous Flipper screen.
 
 Medium is the default. Difficulty adjusts ball speed, paddle length, and the
 CPU's reaction. Applying a different difficulty starts a fresh serve and keeps

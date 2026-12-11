@@ -46,7 +46,7 @@ int main(void) {
         fprintf(stderr, "%s\n", SDL_GetError());
     } else {
         SDL_RenderSetLogicalSize(renderer, RallyWidth, RallyHeight);
-        puts("Up/Down move. Hold Return for settings, tap to apply or rematch. Esc backs out.");
+        puts("Up/Down move. Hold Return for settings, tap to apply or rematch. Esc exits.");
         RallyGame game;
         rally_init(&game, (uint32_t)time(NULL));
         uint64_t deadline = SDL_GetTicks64();
@@ -60,7 +60,7 @@ int main(void) {
                 ok_long = true;
             }
             SDL_Event event;
-            while(SDL_PollEvent(&event)) {
+            while(!game.exit_requested && SDL_PollEvent(&event)) {
                 if(event.type == SDL_QUIT) game.exit_requested = true;
                 if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                     rally_input(&game, RallyUp, RallyRelease);
@@ -82,9 +82,9 @@ int main(void) {
                     }
                 } else {
                     rally_input(&game, button, pressed ? RallyPress : RallyRelease);
-                    if(!pressed && button == RallyBack) rally_input(&game, button, RallyShort);
                 }
             }
+            if(game.exit_requested) break;
             if(now >= deadline) {
                 rally_tick(&game);
                 deadline += RallyTickMs;

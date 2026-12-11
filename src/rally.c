@@ -179,6 +179,10 @@ void rally_tick(RallyGame* game) {
 }
 
 void rally_input(RallyGame* game, RallyButton button, RallyAction action) {
+    if(button == RallyBack) {
+        if(action == RallyPress) game->exit_requested = true;
+        return;
+    }
     if(button == RallyUp || button == RallyDown) {
         bool* held = button == RallyUp ? &game->up_held : &game->down_held;
         if(action == RallyRelease) *held = false;
@@ -199,18 +203,16 @@ void rally_input(RallyGame* game, RallyButton button, RallyAction action) {
         game->down_held = false;
         return;
     }
-    if(action != RallyShort) return;
+    if(button != RallyOk || action != RallyShort) return;
     if(game->screen == RallySettings) {
         game->screen = game->return_screen;
-        if(button == RallyOk && game->difficulty != game->selection) {
+        if(game->difficulty != game->selection) {
             game->difficulty = game->selection;
             if(game->screen == RallyCourt) {
                 serve(game, game->ball_dx < 0 ? -1 : 1, ServeDelay, true);
             }
         }
-    } else if(button == RallyBack) {
-        game->exit_requested = true;
-    } else if(button == RallyOk && game->screen == RallyFinished) {
+    } else if(game->screen == RallyFinished) {
         start_match(game);
     }
 }

@@ -114,7 +114,7 @@ static void settings(const RallyGame* game, uint8_t* frame) {
         centered(frame, y, names[i], 1, !selected);
         if(i == (int)game->difficulty) rectangle(frame, 106, y + 2, 3, 3, true);
     }
-    centered(frame, 54, "OK APPLY   BACK", 1, true);
+    centered(frame, 54, "OK APPLY   BACK EXIT", 1, true);
 }
 
 void rally_render(const RallyGame* game, uint8_t frame[RallyFramebufferBytes]) {
