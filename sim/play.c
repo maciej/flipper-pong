@@ -4,8 +4,6 @@
 #include <stdio.h>
 #include <time.h>
 
-enum { LongPressMs = 500 };
-
 static bool map_key(SDL_Keycode key, RallyButton* button) {
     switch(key) {
     case SDLK_UP: *button = RallyUp; return true;
@@ -50,41 +48,24 @@ int main(void) {
         RallyGame game;
         rally_init(&game, (uint32_t)time(NULL));
         uint64_t deadline = SDL_GetTicks64();
-        uint64_t ok_at = 0;
-        bool ok_down = false;
-        bool ok_long = false;
         while(!game.exit_requested) {
-            uint64_t now = SDL_GetTicks64();
-            if(ok_down && !ok_long && now - ok_at >= LongPressMs) {
-                rally_input(&game, RallyOk, RallyLong);
-                ok_long = true;
-            }
             SDL_Event event;
             while(!game.exit_requested && SDL_PollEvent(&event)) {
                 if(event.type == SDL_QUIT) game.exit_requested = true;
                 if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
-                    rally_input(&game, RallyUp, RallyRelease);
-                    rally_input(&game, RallyDown, RallyRelease);
-                    ok_down = false;
+                    game.up_held = false;
+                    game.down_held = false;
+                    game.ok_pending = false;
                 }
                 if(event.type != SDL_KEYDOWN && event.type != SDL_KEYUP) continue;
                 RallyButton button;
                 if(event.key.repeat || !map_key(event.key.keysym.sym, &button)) continue;
-                bool pressed = event.type == SDL_KEYDOWN;
-                if(button == RallyOk) {
-                    if(pressed) {
-                        ok_down = true;
-                        ok_long = false;
-                        ok_at = now;
-                    } else {
-                        if(ok_down && !ok_long) rally_input(&game, RallyOk, RallyShort);
-                        ok_down = false;
-                    }
-                } else {
-                    rally_input(&game, button, pressed ? RallyPress : RallyRelease);
-                }
+                RallyAction action = event.type == SDL_KEYDOWN ? RallyPress : RallyRelease;
+                rally_input(&game, button, action, event.key.timestamp);
             }
             if(game.exit_requested) break;
+            uint64_t now = SDL_GetTicks64();
+            rally_update_input(&game, (uint32_t)now);
             if(now >= deadline) {
                 rally_tick(&game);
                 deadline += RallyTickMs;

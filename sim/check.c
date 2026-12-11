@@ -11,32 +11,51 @@ typedef struct {
     unsigned match_ticks, point_ticks;
 } Results;
 
+static void tap_ok(RallyGame* game, uint32_t now_ms) {
+    rally_input(game, RallyOk, RallyPress, now_ms);
+    rally_input(game, RallyOk, RallyRelease, now_ms + 100);
+}
+
 static void menu_checks(void) {
     RallyGame game;
     rally_init(&game, 47);
     assert(game.difficulty == RallyMedium && game.screen == RallyCourt);
-    rally_input(&game, RallyOk, RallyShort);
+    tap_ok(&game, 0);
+    assert(!rally_update_input(&game, 2000));
     assert(game.screen == RallyCourt);
     for(int i = 0; i < 80; i++) rally_tick(&game);
-    rally_input(&game, RallyUp, RallyPress);
-    rally_input(&game, RallyOk, RallyLong);
+    rally_input(&game, RallyUp, RallyPress, 2000);
+    rally_input(&game, RallyOk, RallyPress, 2100);
+    assert(!rally_update_input(&game, 2100 + RallyOkHoldMs - 1));
+    assert(game.screen == RallyCourt);
+    assert(rally_update_input(&game, 2100 + RallyOkHoldMs));
     assert(game.screen == RallySettings && !game.up_held);
+    assert(!rally_update_input(&game, 5000));
+    rally_input(&game, RallyOk, RallyRelease, 5000);
+    assert(game.screen == RallySettings);
     int paused_x = game.ball_x;
     int paused_y = game.ball_y;
     for(int i = 0; i < 50; i++) rally_tick(&game);
     assert(game.ball_x == paused_x && game.ball_y == paused_y);
     game.player_score = 3;
     game.cpu_score = 5;
-    rally_input(&game, RallyUp, RallyPress);
+    rally_input(&game, RallyUp, RallyPress, 6000);
     assert(game.selection == RallyEasy);
-    rally_input(&game, RallyDown, RallyPress);
-    rally_input(&game, RallyDown, RallyPress);
+    rally_input(&game, RallyDown, RallyPress, 6200);
+    rally_input(&game, RallyDown, RallyPress, 6400);
     assert(game.selection == RallyHard);
-    rally_input(&game, RallyOk, RallyShort);
+    tap_ok(&game, 6500);
     assert(game.screen == RallyCourt && game.difficulty == RallyHard && game.serve_ticks > 0);
     assert(game.player_score == 3 && game.cpu_score == 5);
     game.screen = RallyFinished;
-    rally_input(&game, RallyOk, RallyShort);
+    // The release reaches the deadline before the next timer check, across clock rollover.
+    uint32_t pressed_at = UINT32_MAX - 100;
+    rally_input(&game, RallyOk, RallyPress, pressed_at);
+    rally_input(&game, RallyOk, RallyRelease, pressed_at + RallyOkHoldMs);
+    assert(game.screen == RallySettings && game.return_screen == RallyFinished);
+    tap_ok(&game, 1000);
+    assert(game.screen == RallyFinished);
+    tap_ok(&game, 1200);
     assert(game.screen == RallyCourt && game.difficulty == RallyHard);
     assert(game.player_score == 0 && game.cpu_score == 0);
 }
@@ -47,7 +66,7 @@ static void back_checks(void) {
         RallyGame game;
         rally_init(&game, 47);
         game.screen = screens[i];
-        rally_input(&game, RallyBack, RallyPress);
+        rally_input(&game, RallyBack, RallyPress, 0);
         assert(game.exit_requested && game.screen == screens[i]);
     }
 }
@@ -64,11 +83,12 @@ static void render_checks(void) {
     rally_render(&game, frame);
     assert(pixel(frame, RallyPlayerX, 32) && pixel(frame, RallyCpuX, 32));
     assert(pixel(frame, RallyWidth / 2, 31));
-    rally_input(&game, RallyOk, RallyLong);
+    rally_input(&game, RallyOk, RallyPress, 0);
+    rally_update_input(&game, RallyOkHoldMs);
     rally_render(&game, other);
     assert(memcmp(frame, other, sizeof(frame)) != 0);
     assert(pixel(other, 28, 27));
-    rally_input(&game, RallyDown, RallyPress);
+    rally_input(&game, RallyDown, RallyPress, RallyOkHoldMs);
     rally_render(&game, frame);
     assert(memcmp(frame, other, sizeof(frame)) != 0);
 }
@@ -91,10 +111,11 @@ static Results simulate(RallyDifficulty difficulty, int reaction, int lead, int 
     for(unsigned seed = 1; seed <= Matches; seed++) {
         RallyGame game;
         rally_init(&game, seed * 2654435761u);
-        rally_input(&game, RallyOk, RallyLong);
-        if(difficulty == RallyEasy) rally_input(&game, RallyUp, RallyPress);
-        if(difficulty == RallyHard) rally_input(&game, RallyDown, RallyPress);
-        rally_input(&game, RallyOk, RallyShort);
+        rally_input(&game, RallyOk, RallyPress, 0);
+        rally_input(&game, RallyOk, RallyRelease, RallyOkHoldMs);
+        if(difficulty == RallyEasy) rally_input(&game, RallyUp, RallyPress, RallyOkHoldMs);
+        if(difficulty == RallyHard) rally_input(&game, RallyDown, RallyPress, RallyOkHoldMs);
+        tap_ok(&game, RallyOkHoldMs);
         int target = game.player_y;
         unsigned point_ticks = 0;
         unsigned previous_total = 0;

@@ -8,6 +8,7 @@ enum {
     RallyWidth = 128,
     RallyHeight = 64,
     RallyTickMs = 20,
+    RallyOkHoldMs = 1000,
     RallyUnit = 16,
     RallyBallRadius = 1,
     RallyPlayerX = 4,
@@ -22,7 +23,7 @@ enum {
 typedef enum { RallyEasy, RallyMedium, RallyHard, RallyDifficultyCount } RallyDifficulty;
 typedef enum { RallyCourt, RallySettings, RallyFinished } RallyScreen;
 typedef enum { RallyUp, RallyDown, RallyOk, RallyBack } RallyButton;
-typedef enum { RallyPress, RallyRelease, RallyShort, RallyLong } RallyAction;
+typedef enum { RallyPress, RallyRelease } RallyAction;
 
 typedef struct {
     int ball_x, ball_y;
@@ -31,14 +32,16 @@ typedef struct {
     int serve_ticks, cpu_ticks;
     unsigned player_score, cpu_score;
     uint32_t rng;
+    uint32_t ok_pressed_at;
     RallyDifficulty difficulty, selection;
     RallyScreen screen, return_screen;
-    bool up_held, down_held, exit_requested;
+    bool up_held, down_held, ok_pending, exit_requested;
 } RallyGame;
 
 void rally_init(RallyGame* game, uint32_t seed);
 void rally_tick(RallyGame* game);
-void rally_input(RallyGame* game, RallyButton button, RallyAction action);
+void rally_input(RallyGame* game, RallyButton button, RallyAction action, uint32_t now_ms);
+bool rally_update_input(RallyGame* game, uint32_t now_ms);
 int rally_paddle_height(RallyDifficulty difficulty);
 void rally_render(const RallyGame* game, uint8_t frame[RallyFramebufferBytes]);
 

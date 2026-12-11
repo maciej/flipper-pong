@@ -11,6 +11,12 @@ typedef struct {
     uint8_t pixels[RallyFramebufferBytes];
 } Display;
 
+typedef struct {
+    RallyButton button;
+    RallyAction action;
+    uint32_t at;
+} ButtonEvent;
+
 static void draw(Canvas* canvas, void* context) {
     Display* display = context;
     canvas_clear(canvas);
@@ -22,37 +28,33 @@ static void draw(Canvas* canvas, void* context) {
 
 static void input(InputEvent* event, void* context) {
     Display* display = context;
+    if(event->type != InputTypePress && event->type != InputTypeRelease) return;
     if(event->key == InputKeyBack) {
-        if(event->type == InputTypePress) furi_message_queue_put(display->input, event, 0);
-    } else if(event->key == InputKeyUp || event->key == InputKeyDown || event->key == InputKeyOk) {
+        if(event->type != InputTypePress) return;
+    } else {
+        if(event->key != InputKeyUp && event->key != InputKeyDown && event->key != InputKeyOk) return;
         // Keep the last slot available for Back when the controls fill the queue.
-        if(event->type != InputTypeRepeat && furi_message_queue_get_space(display->input) > 1) {
-            furi_message_queue_put(display->input, event, 0);
-        }
+        if(furi_message_queue_get_space(display->input) <= 1) return;
     }
-}
-
-static void handle_input(RallyGame* game, InputEvent event) {
     static const RallyButton buttons[] = {
         [InputKeyUp] = RallyUp,
         [InputKeyDown] = RallyDown,
         [InputKeyOk] = RallyOk,
         [InputKeyBack] = RallyBack,
     };
-    static const RallyAction actions[] = {
-        [InputTypePress] = RallyPress,
-        [InputTypeRelease] = RallyRelease,
-        [InputTypeShort] = RallyShort,
-        [InputTypeLong] = RallyLong,
+    ButtonEvent button = {
+        .button = buttons[event->key],
+        .action = event->type == InputTypePress ? RallyPress : RallyRelease,
+        .at = furi_get_tick(),
     };
-    rally_input(game, buttons[event.key], actions[event.type]);
+    furi_message_queue_put(display->input, &button, 0);
 }
 
 int32_t paddle_rally_app(void* context) {
     UNUSED(context);
     Display display = {
         .lock = furi_mutex_alloc(FuriMutexTypeNormal),
-        .input = furi_message_queue_alloc(33, sizeof(InputEvent)),
+        .input = furi_message_queue_alloc(33, sizeof(ButtonEvent)),
     };
     RallyGame game;
     rally_init(&game, furi_hal_random_get());
@@ -67,16 +69,19 @@ int32_t paddle_rally_app(void* context) {
     uint32_t period = furi_ms_to_ticks(RallyTickMs);
     uint32_t deadline = furi_get_tick() + period;
     while(true) {
-        InputEvent event;
+        ButtonEvent event;
         int32_t remaining = (int32_t)(deadline - furi_get_tick());
-        bool changed = furi_message_queue_get(
-                           display.input, &event, remaining > 0 ? (uint32_t)remaining : 0) ==
-                       FuriStatusOk;
-        if(changed) {
-            handle_input(&game, event);
+        uint32_t wait = remaining > 0 ? (uint32_t)remaining : 0;
+        bool changed = false;
+        while(furi_message_queue_get(display.input, &event, wait) == FuriStatusOk) {
+            rally_input(&game, event.button, event.action, event.at);
+            changed = true;
+            wait = 0;
             if(game.exit_requested) break;
         }
+        if(game.exit_requested) break;
         uint32_t now = furi_get_tick();
+        if(rally_update_input(&game, now)) changed = true;
         if((int32_t)(now - deadline) >= 0) {
             if(game.screen == RallyCourt) {
                 rally_tick(&game);

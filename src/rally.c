@@ -178,7 +178,21 @@ void rally_tick(RallyGame* game) {
     if(y_next <= BallMinY || y_next >= BallMaxY) game->ball_dy = -game->ball_dy;
 }
 
-void rally_input(RallyGame* game, RallyButton button, RallyAction action) {
+bool rally_update_input(RallyGame* game, uint32_t now_ms) {
+    if(!game->ok_pending || now_ms - game->ok_pressed_at < RallyOkHoldMs) return false;
+
+    game->ok_pending = false;
+    if(game->screen != RallySettings) {
+        game->return_screen = game->screen;
+        game->selection = game->difficulty;
+        game->screen = RallySettings;
+        game->up_held = false;
+        game->down_held = false;
+    }
+    return true;
+}
+
+void rally_input(RallyGame* game, RallyButton button, RallyAction action, uint32_t now_ms) {
     if(button == RallyBack) {
         if(action == RallyPress) game->exit_requested = true;
         return;
@@ -195,15 +209,15 @@ void rally_input(RallyGame* game, RallyButton button, RallyAction action) {
         }
         return;
     }
-    if(button == RallyOk && action == RallyLong && game->screen != RallySettings) {
-        game->return_screen = game->screen;
-        game->selection = game->difficulty;
-        game->screen = RallySettings;
-        game->up_held = false;
-        game->down_held = false;
+    if(button != RallyOk) return;
+    if(action == RallyPress) {
+        game->ok_pressed_at = now_ms;
+        game->ok_pending = true;
         return;
     }
-    if(button != RallyOk || action != RallyShort) return;
+    // Handle a release at the deadline even if the loop has not checked the hold yet.
+    if(!game->ok_pending || rally_update_input(game, now_ms)) return;
+    game->ok_pending = false;
     if(game->screen == RallySettings) {
         game->screen = game->return_screen;
         if(game->difficulty != game->selection) {
