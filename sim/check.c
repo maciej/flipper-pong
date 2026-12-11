@@ -68,6 +68,41 @@ static void menu_checks(void) {
     assert(game.player_score == 0 && game.cpu_score == 0);
 }
 
+static void paddle_input_checks(void) {
+    for(int i = 0; i < 2; i++) {
+        RallyGame game;
+        rally_init(&game, 47);
+        RallyButton first = i ? RallyUp : RallyDown;
+        RallyButton reverse = i ? RallyDown : RallyUp;
+        int sign = i ? -1 : 1;
+        int center = game.player_y;
+
+        // Roll onto the opposite direction before releasing the first.
+        rally_input(&game, first, RallyPress, 0);
+        for(int tick = 0; tick < 20; tick++) rally_tick(&game);
+        int edge = game.player_y;
+        assert((edge - center) * sign > 0);
+        rally_input(&game, reverse, RallyPress, 410);
+        rally_tick(&game);
+        assert((game.player_y - edge) * sign < 0);
+        rally_input(&game, first, RallyRelease, 425);
+        rally_tick(&game);
+        rally_input(&game, reverse, RallyRelease, 445);
+        int stopped = game.player_y;
+        rally_tick(&game);
+        assert(game.player_y == stopped);
+
+        // A complete tap between frames moves once.
+        rally_input(&game, first, RallyPress, 461);
+        rally_input(&game, first, RallyRelease, 478);
+        rally_tick(&game);
+        assert((game.player_y - stopped) * sign > 0);
+        stopped = game.player_y;
+        rally_tick(&game);
+        assert(game.player_y == stopped);
+    }
+}
+
 static void input_timing_checks(void) {
     RallyGame game;
     rally_init(&game, 47);
@@ -263,6 +298,7 @@ static Results simulate(RallyDifficulty difficulty, int reaction, int lead, int 
 
 int main(void) {
     menu_checks();
+    paddle_input_checks();
     input_timing_checks();
     back_checks();
     speed_checks();

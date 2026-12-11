@@ -41,6 +41,8 @@ typedef struct {
     uint32_t ok_pressed_at;
     RallyDifficulty difficulty, selection;
     RallyScreen screen, return_screen;
+    int8_t last_direction;
+    bool direction_pending;
     bool up_held, down_held, ok_pending, ok_pressed_after_match, exit_requested;
 } RallyGame;
 

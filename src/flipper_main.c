@@ -40,8 +40,19 @@ typedef struct {
     FuriMutex* lock;
     FuriThreadId app_thread;
     RallyGame game;
+    bool remote_up, remote_down;
     uint8_t pixels[RallyFramebufferBytes];
 } RallyApp;
+
+// Sample active-low switches each frame so a late or lost edge cannot latch
+// movement. Remote controls have no physical switch and use GUI events.
+static void sample_directions(RallyApp* app) {
+    bool flipped = furi_hal_rtc_is_flag_set(FuriHalRtcFlagHandOrient);
+    bool up = !furi_hal_gpio_read(&gpio_button_up);
+    bool down = !furi_hal_gpio_read(&gpio_button_down);
+    if(!app->remote_up) app->game.up_held = flipped ? down : up;
+    if(!app->remote_down) app->game.down_held = flipped ? up : down;
+}
 
 static void draw(Canvas* canvas, void* context) {
     RallyApp* app = context;
@@ -67,6 +78,9 @@ static void input(InputEvent* event, void* context) {
     // Apply each edge before notifying the app thread. Only redraw requests can coalesce.
     furi_mutex_acquire(app->lock, FuriWaitForever);
     rally_input(&app->game, button, action, furi_get_tick());
+    bool remote = event->sequence_source == INPUT_SEQUENCE_SOURCE_SOFTWARE && action == RallyPress;
+    if(button == RallyUp) app->remote_up = remote;
+    if(button == RallyDown) app->remote_down = remote;
     furi_mutex_release(app->lock);
     furi_thread_flags_set(app->app_thread, InputChanged);
 }
@@ -105,6 +119,7 @@ int32_t paddle_rally_app(void* context) {
         if(rally_update_input(&app.game, now)) changed = true;
         if((int32_t)(now - deadline) >= 0) {
             if(app.game.screen == RallyCourt) {
+                sample_directions(&app);
                 event = rally_tick(&app.game);
                 changed = true;
             }

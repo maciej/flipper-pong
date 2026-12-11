@@ -113,7 +113,12 @@ static int reflect_y(int y) {
 
 static void move_paddles(RallyGame* game) {
     const Difficulty* level = &levels[game->difficulty];
+    // Honor a sub-frame tap once. During a reversal the newest press wins.
     int direction = (int)game->down_held - (int)game->up_held;
+    if(game->direction_pending || (game->up_held && game->down_held)) {
+        direction = game->last_direction;
+    }
+    game->direction_pending = false;
     game->player_y = bounded_paddle(game->player_y + direction * PlayerSpeed, level->height);
 
     if(game->ball_dx < 0 || game->ball_x < level->cpu_wakes_at * RallyUnit ||
@@ -199,6 +204,7 @@ bool rally_update_input(RallyGame* game, uint32_t now_ms) {
         game->return_screen = game->screen;
         game->selection = game->difficulty;
         game->screen = RallySettings;
+        game->direction_pending = false;
         game->up_held = false;
         game->down_held = false;
     }
@@ -219,7 +225,9 @@ void rally_input(RallyGame* game, RallyButton button, RallyAction action, uint32
         if(game->screen == RallySettings) {
             int offset = button == RallyUp ? -1 : 1;
             game->selection = (game->selection + RallyDifficultyCount + offset) % RallyDifficultyCount;
-        } else {
+        } else if(game->screen == RallyCourt) {
+            game->last_direction = button == RallyUp ? -1 : 1;
+            game->direction_pending = true;
             *held = true;
         }
         return;

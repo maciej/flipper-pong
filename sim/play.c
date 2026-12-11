@@ -53,6 +53,7 @@ int main(void) {
             while(!game.exit_requested && SDL_PollEvent(&event)) {
                 if(event.type == SDL_QUIT) game.exit_requested = true;
                 if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                    game.direction_pending = false;
                     game.up_held = false;
                     game.down_held = false;
                     game.ok_pending = false;
