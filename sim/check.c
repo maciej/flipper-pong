@@ -34,9 +34,15 @@ static void menu_checks(void) {
     for(int i = 0; i < 80; i++) rally_tick(&game);
     rally_input(&game, RallyUp, RallyPress, 2000);
     rally_input(&game, RallyOk, RallyPress, 2100);
-    assert(!rally_update_input(&game, 2100 + RallyOkHoldMs - 1));
+    int player_y = game.player_y;
+    int ball_x = game.ball_x;
+    for(int elapsed = 0; elapsed < 200; elapsed += RallyTickMs) {
+        assert(rally_tick(&game) == RallyNoEvent);
+    }
+    assert(game.player_y == player_y && game.ball_x == ball_x);
+    assert(!rally_update_input(&game, 2100 + 199));
     assert(game.screen == RallyCourt);
-    assert(rally_update_input(&game, 2100 + RallyOkHoldMs));
+    assert(rally_update_input(&game, 2100 + 200));
     assert(game.screen == RallySettings && !game.up_held);
     assert(!rally_update_input(&game, 5000));
     rally_input(&game, RallyOk, RallyRelease, 5000);
@@ -113,16 +119,17 @@ static void input_timing_checks(void) {
     rally_input(&game, RallyOk, RallyRelease, RallyOkHoldMs + 1);
     assert(game.screen == RallySettings);
 
-    // Releasing a court press after the winning point must not skip the result.
+    // A short press delays even the winning point until play resumes.
     rally_init(&game, 47);
     game.serve_ticks = 0;
     game.cpu_score = RallyWinningScore - 1;
     game.ball_x = -RallyBallRadius * RallyUnit;
     game.ball_dx = -22;
     rally_input(&game, RallyOk, RallyPress, 0);
-    assert(rally_tick(&game) == RallyBallOut);
     assert(rally_tick(&game) == RallyNoEvent);
-    rally_input(&game, RallyOk, RallyRelease, 100);
+    assert(game.screen == RallyCourt && game.cpu_score == RallyWinningScore - 1);
+    rally_input(&game, RallyOk, RallyRelease, 199);
+    assert(rally_tick(&game) == RallyBallOut);
     assert(game.screen == RallyFinished);
     tap_ok(&game, 200);
     assert(game.screen == RallyCourt);

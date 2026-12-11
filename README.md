@@ -4,9 +4,9 @@ A single-player paddle game for Flipper Zero. Your paddle is on the left and
 the CPU is on the right. First to seven wins.
 
 - **Up / Down** move your paddle. Aim near a paddle edge to send the ball back at a steeper angle.
-- **Hold OK for one second** to pause and open difficulty settings while the button
-  is still down. Choose Easy, Medium, or Hard with Up / Down. Tap OK to apply and
-  return to the game.
+- **Press OK** to pause immediately. Release before 200 ms to resume, or keep
+  holding to open difficulty settings. Choose Easy, Medium, or Hard with Up / Down.
+  Tap OK to apply and return to the game.
 - **Tap OK** after a match for a rematch.
 - **Press Back** on any screen to quit and return to the previous Flipper screen.
 

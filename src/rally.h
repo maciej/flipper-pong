@@ -8,7 +8,7 @@ enum {
     RallyWidth = 128,
     RallyHeight = 64,
     RallyTickMs = 20,
-    RallyOkHoldMs = 1000,
+    RallyOkHoldMs = 200,
     RallyUnit = 16,
     RallyBallRadius = 1,
     RallyPlayerX = 4,
@@ -43,7 +43,7 @@ typedef struct {
     RallyScreen screen, return_screen;
     int8_t last_direction;
     bool direction_pending;
-    bool up_held, down_held, ok_pending, ok_pressed_after_match, exit_requested;
+    bool up_held, down_held, ok_pending, exit_requested;
 } RallyGame;
 
 void rally_init(RallyGame* game, uint32_t seed);

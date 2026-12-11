@@ -175,7 +175,7 @@ static RallyEvent paddle_hit(RallyGame* game) {
 }
 
 RallyEvent rally_tick(RallyGame* game) {
-    if(game->screen != RallyCourt) return RallyNoEvent;
+    if(game->screen != RallyCourt || game->ok_pending) return RallyNoEvent;
     move_paddles(game);
     if(game->serve_ticks > 0) {
         game->serve_ticks--;
@@ -236,7 +236,6 @@ void rally_input(RallyGame* game, RallyButton button, RallyAction action, uint32
     if(action == RallyPress) {
         game->ok_pressed_at = now_ms;
         game->ok_pending = true;
-        game->ok_pressed_after_match = game->screen == RallyFinished;
         return;
     }
     if(!game->ok_pending) return;
@@ -249,7 +248,7 @@ void rally_input(RallyGame* game, RallyButton button, RallyAction action, uint32
                 serve(game, game->ball_dx < 0 ? -1 : 1, ServeDelay, true);
             }
         }
-    } else if(game->ok_pressed_after_match) {
+    } else if(game->screen == RallyFinished) {
         start_match(game);
     }
 }
