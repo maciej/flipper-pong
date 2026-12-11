@@ -40,7 +40,7 @@ typedef struct {
     uint32_t ok_pressed_at;
     RallyDifficulty difficulty, selection;
     RallyScreen screen, return_screen;
-    bool up_held, down_held, ok_pending, exit_requested;
+    bool up_held, down_held, ok_pending, ok_pressed_after_match, exit_requested;
 } RallyGame;
 
 void rally_init(RallyGame* game, uint32_t seed);

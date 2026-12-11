@@ -132,30 +132,39 @@ static void move_paddles(RallyGame* game) {
     game->cpu_y = bounded_paddle(game->cpu_y + step, level->height);
 }
 
-static bool paddle_hit(RallyGame* game, int x_next) {
+static void move_ball_y(RallyGame* game, int delta) {
+    int y_next = game->ball_y + delta;
+    game->ball_y = reflect_y(y_next);
+    if((y_next <= BallMinY && game->ball_dy < 0) || (y_next >= BallMaxY && game->ball_dy > 0)) {
+        game->ball_dy = -game->ball_dy;
+    }
+}
+
+static bool paddle_hit(RallyGame* game) {
     const Difficulty* level = &levels[game->difficulty];
     bool player_side = game->ball_dx < 0;
     int face = player_side ? PlayerFace : CpuFace;
-    if(player_side ? (x_next > face || game->ball_x < face) :
-                     (x_next < face || game->ball_x > face)) {
-        return false;
-    }
+    int distance = player_side ? game->ball_x - face : face - game->ball_x;
+    int incoming = abs_int(game->ball_dx);
+    if(distance <= 0 || distance > incoming) return false;
 
-    int impact_y = reflect_y(game->ball_y + game->ball_dy * (face - game->ball_x) /
-                                                game->ball_dx);
+    int impact_y = reflect_y(game->ball_y + game->ball_dy * distance / incoming);
     int paddle_y = player_side ? game->player_y : game->cpu_y;
     int reach = (level->height / 2 + RallyBallRadius) * RallyUnit;
     int offset = impact_y - paddle_y;
     if(abs_int(offset) > reach) return false;
 
-    int speed = clamp(abs_int(game->ball_dx) + level->speed_gain, level->speed.serve, level->speed.max);
-    game->ball_x = 2 * face - x_next;
+    int speed = clamp(incoming + level->speed_gain, level->speed.serve, level->speed.max);
     game->ball_dx = player_side ? speed : -speed;
     game->ball_y = impact_y;
     game->ball_dy = offset * (speed + speed / 4) / reach;
     if(abs_int(game->ball_dy) < 4) {
         game->ball_dy = offset < 0 || (offset == 0 && (next_random(game) & 1)) ? -4 : 4;
     }
+    // Finish the fraction of the tick after contact using the outgoing velocity.
+    int remaining = incoming - distance;
+    game->ball_x = face + game->ball_dx * remaining / incoming;
+    move_ball_y(game, game->ball_dy * remaining / incoming);
     if(player_side) reset_cpu_aim(game);
     return true;
 }
@@ -168,19 +177,16 @@ void rally_tick(RallyGame* game) {
         return;
     }
 
-    int x_next = game->ball_x + game->ball_dx;
-    if(paddle_hit(game, x_next)) return;
+    if(paddle_hit(game)) return;
 
-    game->ball_x = x_next;
-    if(x_next < -RallyBallRadius * RallyUnit ||
-       x_next >= (RallyWidth + RallyBallRadius) * RallyUnit) {
-        point(game, x_next > 0);
+    game->ball_x += game->ball_dx;
+    if(game->ball_x < -RallyBallRadius * RallyUnit ||
+       game->ball_x >= (RallyWidth + RallyBallRadius) * RallyUnit) {
+        point(game, game->ball_x > 0);
         return;
     }
 
-    int y_next = game->ball_y + game->ball_dy;
-    game->ball_y = reflect_y(y_next);
-    if(y_next <= BallMinY || y_next >= BallMaxY) game->ball_dy = -game->ball_dy;
+    move_ball_y(game, game->ball_dy);
 }
 
 bool rally_update_input(RallyGame* game, uint32_t now_ms) {
@@ -202,6 +208,8 @@ void rally_input(RallyGame* game, RallyButton button, RallyAction action, uint32
         if(action == RallyPress) game->exit_requested = true;
         return;
     }
+    // Process a hold before any edge that arrived at or after its deadline.
+    rally_update_input(game, now_ms);
     if(button == RallyUp || button == RallyDown) {
         bool* held = button == RallyUp ? &game->up_held : &game->down_held;
         if(action == RallyRelease) *held = false;
@@ -218,10 +226,10 @@ void rally_input(RallyGame* game, RallyButton button, RallyAction action, uint32
     if(action == RallyPress) {
         game->ok_pressed_at = now_ms;
         game->ok_pending = true;
+        game->ok_pressed_after_match = game->screen == RallyFinished;
         return;
     }
-    // Handle a release at the deadline even if the loop has not checked the hold yet.
-    if(!game->ok_pending || rally_update_input(game, now_ms)) return;
+    if(!game->ok_pending) return;
     game->ok_pending = false;
     if(game->screen == RallySettings) {
         game->screen = game->return_screen;
@@ -231,7 +239,7 @@ void rally_input(RallyGame* game, RallyButton button, RallyAction action, uint32
                 serve(game, game->ball_dx < 0 ? -1 : 1, ServeDelay, true);
             }
         }
-    } else if(game->screen == RallyFinished) {
+    } else if(game->ok_pressed_after_match) {
         start_match(game);
     }
 }

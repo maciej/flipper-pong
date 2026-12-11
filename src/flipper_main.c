@@ -26,21 +26,18 @@ static void draw(Canvas* canvas, void* context) {
 static void input(InputEvent* event, void* context) {
     RallyApp* app = context;
     if(event->type != InputTypePress && event->type != InputTypeRelease) return;
-    if(event->key == InputKeyBack) {
-        if(event->type != InputTypePress) return;
-    } else {
-        if(event->key != InputKeyUp && event->key != InputKeyDown && event->key != InputKeyOk) return;
+    RallyButton button;
+    switch(event->key) {
+    case InputKeyUp: button = RallyUp; break;
+    case InputKeyDown: button = RallyDown; break;
+    case InputKeyOk: button = RallyOk; break;
+    case InputKeyBack: button = RallyBack; break;
+    default: return;
     }
-    static const RallyButton buttons[] = {
-        [InputKeyUp] = RallyUp,
-        [InputKeyDown] = RallyDown,
-        [InputKeyOk] = RallyOk,
-        [InputKeyBack] = RallyBack,
-    };
     RallyAction action = event->type == InputTypePress ? RallyPress : RallyRelease;
     // Apply each edge before notifying the app thread. Only redraw requests can coalesce.
     furi_mutex_acquire(app->lock, FuriWaitForever);
-    rally_input(&app->game, buttons[event->key], action, furi_get_tick());
+    rally_input(&app->game, button, action, furi_get_tick());
     furi_mutex_release(app->lock);
     furi_thread_flags_set(app->app_thread, InputChanged);
 }

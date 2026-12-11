@@ -97,9 +97,9 @@ static void court(const RallyGame* game, uint8_t* frame) {
         return;
     }
 
-    int x = game->ball_x / RallyUnit;
+    // Floor negative positions while the last column of the ball is visible.
+    int x = (game->ball_x + RallyBallRadius * RallyUnit) / RallyUnit - RallyBallRadius;
     int y = game->ball_y / RallyUnit;
-    if(x < 0 || x >= RallyWidth) return;
     if(x >= 32 && x <= 95 && y >= 23 && y <= 40) {
         rectangle(frame, x - 2, y - 2, 5, 5, false);
     }
