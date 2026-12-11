@@ -1,0 +1,154 @@
+#include "rally.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+enum { Matches = 240, MatchTickLimit = 50 * 60 * 15 };
+
+typedef struct {
+    unsigned wins, points_for, points_against, longest_rally;
+    unsigned match_ticks, point_ticks;
+} Results;
+
+static void menu_checks(void) {
+    RallyGame game;
+    rally_init(&game, 47);
+    assert(game.difficulty == RallyMedium && game.screen == RallyCourt);
+    rally_input(&game, RallyOk, RallyShort);
+    assert(game.screen == RallyCourt);
+    for(int i = 0; i < 80; i++) rally_tick(&game);
+    rally_input(&game, RallyUp, RallyPress);
+    rally_input(&game, RallyOk, RallyLong);
+    assert(game.screen == RallySettings && !game.up_held);
+    int paused_x = game.ball_x;
+    int paused_y = game.ball_y;
+    for(int i = 0; i < 50; i++) rally_tick(&game);
+    assert(game.ball_x == paused_x && game.ball_y == paused_y);
+    rally_input(&game, RallyUp, RallyPress);
+    assert(game.selection == RallyEasy);
+    rally_input(&game, RallyBack, RallyShort);
+    assert(game.screen == RallyCourt && game.difficulty == RallyMedium);
+    assert(game.ball_x == paused_x && game.ball_y == paused_y && !game.exit_requested);
+    game.player_score = 3;
+    game.cpu_score = 5;
+    rally_input(&game, RallyOk, RallyLong);
+    rally_input(&game, RallyDown, RallyPress);
+    assert(game.selection == RallyHard);
+    rally_input(&game, RallyOk, RallyShort);
+    assert(game.screen == RallyCourt && game.difficulty == RallyHard && game.serve_ticks > 0);
+    assert(game.player_score == 3 && game.cpu_score == 5);
+    game.screen = RallyFinished;
+    rally_input(&game, RallyOk, RallyShort);
+    assert(game.screen == RallyCourt && game.difficulty == RallyHard);
+    assert(game.player_score == 0 && game.cpu_score == 0);
+    rally_input(&game, RallyBack, RallyShort);
+    assert(game.exit_requested);
+}
+
+static bool pixel(const uint8_t* frame, int x, int y) {
+    return frame[y * (RallyWidth / 8) + x / 8] & (1u << (x % 8));
+}
+
+static void render_checks(void) {
+    RallyGame game;
+    rally_init(&game, 4);
+    uint8_t frame[RallyFramebufferBytes];
+    uint8_t other[RallyFramebufferBytes];
+    rally_render(&game, frame);
+    assert(pixel(frame, RallyPlayerX, 32) && pixel(frame, RallyCpuX, 32));
+    assert(pixel(frame, RallyWidth / 2, 31));
+    rally_input(&game, RallyOk, RallyLong);
+    rally_render(&game, other);
+    assert(memcmp(frame, other, sizeof(frame)) != 0);
+    assert(pixel(other, 28, 27));
+    rally_input(&game, RallyDown, RallyPress);
+    rally_render(&game, frame);
+    assert(memcmp(frame, other, sizeof(frame)) != 0);
+}
+
+// A virtual player refreshes its aim periodically and only moves at the D-pad speed.
+// Expected impact includes rail bounces, with a deliberate aim error per return.
+static int player_aim(const RallyGame* game, int lead, int error) {
+    int face = (RallyPlayerX + RallyPaddleWidth - 1 + RallyBallRadius) * RallyUnit;
+    int y = game->ball_y + game->ball_dy * (face - game->ball_x) / game->ball_dx * lead / 100;
+    int top = (RallyTop + RallyBallRadius) * RallyUnit;
+    int bottom = (RallyBottom - RallyBallRadius) * RallyUnit;
+    while(y < top || y > bottom) {
+        y = y < top ? 2 * top - y : 2 * bottom - y;
+    }
+    return y + error * RallyUnit;
+}
+
+static Results simulate(RallyDifficulty difficulty, int reaction, int lead, int spread) {
+    Results result = {0};
+    for(unsigned seed = 1; seed <= Matches; seed++) {
+        RallyGame game;
+        rally_init(&game, seed * 2654435761u);
+        rally_input(&game, RallyOk, RallyLong);
+        if(difficulty == RallyEasy) rally_input(&game, RallyUp, RallyPress);
+        if(difficulty == RallyHard) rally_input(&game, RallyDown, RallyPress);
+        rally_input(&game, RallyOk, RallyShort);
+        int target = game.player_y;
+        unsigned point_ticks = 0;
+        unsigned previous_total = 0;
+        unsigned tick;
+        for(tick = 0; tick < MatchTickLimit && game.screen == RallyCourt; tick++) {
+            if(tick % (unsigned)reaction == 0) {
+                int aim_error = (int)((seed * 7 + tick / (unsigned)reaction * 13) %
+                                      (unsigned)(2 * spread + 1)) - spread;
+                if(game.ball_dx < 0 && game.serve_ticks == 0 && game.ball_x < 91 * RallyUnit) {
+                    target = player_aim(&game, lead, aim_error);
+                } else {
+                    target = (RallyHeight / 2) * RallyUnit;
+                }
+            }
+            game.up_held = target < game.player_y - RallyUnit;
+            game.down_held = target > game.player_y + RallyUnit;
+            if(game.serve_ticks == 0) point_ticks++;
+            rally_tick(&game);
+            assert(game.ball_y >= (RallyTop + RallyBallRadius) * RallyUnit);
+            assert(game.ball_y <= (RallyBottom - RallyBallRadius) * RallyUnit);
+            unsigned total = game.player_score + game.cpu_score;
+            if(total != previous_total) {
+                if(point_ticks > result.longest_rally) result.longest_rally = point_ticks;
+                result.point_ticks += point_ticks;
+                point_ticks = 0;
+                previous_total = total;
+            }
+        }
+        assert(tick < MatchTickLimit && game.screen == RallyFinished);
+        result.wins += game.player_score == RallyWinningScore;
+        result.points_for += game.player_score;
+        result.points_against += game.cpu_score;
+        result.match_ticks += tick;
+    }
+    return result;
+}
+
+int main(void) {
+    menu_checks();
+    render_checks();
+    const char* names[] = {"Easy", "Medium", "Hard"};
+    double shares[RallyDifficultyCount];
+    for(int i = 0; i < RallyDifficultyCount; i++) {
+        RallyDifficulty level = i;
+        Results result = simulate(level, 12, 72, 10);
+        unsigned points = result.points_for + result.points_against;
+        shares[i] = (double)result.points_for / points;
+        printf("%-6s %3u/%d wins, %5.1f%% points won, %.1fs avg rally / %.1fs longest, %.1fs avg match\n",
+               names[i], result.wins, Matches, shares[i] * 100,
+               (double)result.point_ticks * RallyTickMs / (points * 1000),
+               (double)result.longest_rally * RallyTickMs / 1000,
+               (double)result.match_ticks * RallyTickMs / (Matches * 1000));
+    }
+    Results beginner = simulate(RallyEasy, 16, 50, 13);
+    Results expert = simulate(RallyHard, 8, 92, 4);
+    printf("Beginner model on Easy: %u/%d wins. Expert model on Hard: %u/%d wins.\n",
+           beginner.wins, Matches, expert.wins, Matches);
+    assert(shares[RallyEasy] > shares[RallyMedium] + 0.1);
+    assert(shares[RallyMedium] > shares[RallyHard] + 0.1);
+    assert(beginner.wins > Matches / 2);
+    assert(expert.wins > Matches / 2);
+    return 0;
+}

@@ -1,0 +1,216 @@
+#include "rally.h"
+
+enum {
+    CenterY = RallyHeight / 2 * RallyUnit,
+    BallMinY = (RallyTop + RallyBallRadius) * RallyUnit,
+    BallMaxY = (RallyBottom - RallyBallRadius) * RallyUnit,
+    PlayerFace = (RallyPlayerX + RallyPaddleWidth - 1 + RallyBallRadius) * RallyUnit,
+    CpuFace = (RallyCpuX - RallyBallRadius) * RallyUnit,
+    PlayerSpeed = 28,
+    ServeDelay = 36,
+};
+
+typedef struct {
+    int height;
+    int serve_speed, max_speed;
+    int cpu_speed, cpu_wakes_at, cpu_reaction, cpu_spread, cpu_lookahead;
+} Difficulty;
+
+static const Difficulty levels[RallyDifficultyCount] = {
+    [RallyEasy] = {23, 18, 26, 9, 83, 10, 18, 0},
+    [RallyMedium] = {17, 22, 34, 17, 63, 7, 7, 28},
+    [RallyHard] = {13, 30, 43, 25, 59, 5, 5, 55},
+};
+
+int rally_paddle_height(RallyDifficulty difficulty) {
+    return levels[difficulty].height;
+}
+
+static int clamp(int value, int lower, int upper) {
+    if(value < lower) return lower;
+    if(value > upper) return upper;
+    return value;
+}
+
+static int abs_int(int value) {
+    return value < 0 ? -value : value;
+}
+
+static uint32_t next_random(RallyGame* game) {
+    uint32_t x = game->rng;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    game->rng = x;
+    return x;
+}
+
+static int bounded_paddle(int y, int height) {
+    int half = height / 2;
+    return clamp(y, (RallyTop + half) * RallyUnit, (RallyBottom - half) * RallyUnit);
+}
+
+static void reset_cpu_aim(RallyGame* game) {
+    const Difficulty* level = &levels[game->difficulty];
+    game->cpu_error =
+        ((int)(next_random(game) % (uint32_t)(2 * level->cpu_spread + 1)) - level->cpu_spread) *
+        RallyUnit;
+    game->cpu_ticks = 0;
+}
+
+static void serve(RallyGame* game, int direction, int delay, bool center_paddles) {
+    const Difficulty* level = &levels[game->difficulty];
+    game->ball_x = RallyWidth / 2 * RallyUnit;
+    game->ball_y = CenterY;
+    game->ball_dx = direction * level->serve_speed;
+    int vertical = level->serve_speed * (35 + (int)(next_random(game) % 31)) / 100;
+    game->ball_dy = next_random(game) & 1 ? vertical : -vertical;
+    game->serve_ticks = delay;
+    game->cpu_target = CenterY;
+    if(center_paddles) {
+        game->player_y = CenterY;
+        game->cpu_y = CenterY;
+    }
+    reset_cpu_aim(game);
+}
+
+static void start_match(RallyGame* game) {
+    game->player_score = 0;
+    game->cpu_score = 0;
+    game->screen = RallyCourt;
+    serve(game, next_random(game) & 1 ? 1 : -1, 60, true);
+}
+
+void rally_init(RallyGame* game, uint32_t seed) {
+    *game = (RallyGame){.rng = seed ? seed : 1, .difficulty = RallyMedium};
+    start_match(game);
+}
+
+static void point(RallyGame* game, bool player_scores) {
+    if(player_scores) {
+        game->player_score++;
+    } else {
+        game->cpu_score++;
+    }
+    if(game->player_score == RallyWinningScore || game->cpu_score == RallyWinningScore) {
+        game->screen = RallyFinished;
+        return;
+    }
+    // Serve toward the player who just conceded.
+    serve(game, player_scores ? 1 : -1, ServeDelay, false);
+}
+
+static int reflect_y(int y) {
+    if(y < BallMinY) return 2 * BallMinY - y;
+    if(y > BallMaxY) return 2 * BallMaxY - y;
+    return y;
+}
+
+static void move_paddles(RallyGame* game) {
+    const Difficulty* level = &levels[game->difficulty];
+    int direction = (int)game->down_held - (int)game->up_held;
+    game->player_y = bounded_paddle(game->player_y + direction * PlayerSpeed, level->height);
+
+    if(game->ball_dx < 0 || game->ball_x < level->cpu_wakes_at * RallyUnit ||
+       game->serve_ticks > 0) {
+        game->cpu_target = CenterY;
+        game->cpu_ticks = 0;
+    } else if(game->cpu_ticks == 0) {
+        int lead = game->ball_dy * (CpuFace - game->ball_x) / game->ball_dx *
+                   level->cpu_lookahead / 100;
+        game->cpu_target = reflect_y(game->ball_y + lead) + game->cpu_error;
+        game->cpu_ticks = level->cpu_reaction;
+    } else {
+        game->cpu_ticks--;
+    }
+    int step = clamp(game->cpu_target - game->cpu_y, -level->cpu_speed, level->cpu_speed);
+    game->cpu_y = bounded_paddle(game->cpu_y + step, level->height);
+}
+
+static bool paddle_hit(RallyGame* game, int x_next) {
+    const Difficulty* level = &levels[game->difficulty];
+    bool player_side = game->ball_dx < 0;
+    int face = player_side ? PlayerFace : CpuFace;
+    if(player_side ? (x_next > face || game->ball_x < face) :
+                     (x_next < face || game->ball_x > face)) {
+        return false;
+    }
+
+    int impact_y = reflect_y(game->ball_y + game->ball_dy * (face - game->ball_x) /
+                                                game->ball_dx);
+    int paddle_y = player_side ? game->player_y : game->cpu_y;
+    int reach = (level->height / 2 + RallyBallRadius) * RallyUnit;
+    int offset = impact_y - paddle_y;
+    if(abs_int(offset) > reach) return false;
+
+    int speed = clamp(abs_int(game->ball_dx) + 2, level->serve_speed, level->max_speed);
+    game->ball_x = 2 * face - x_next;
+    game->ball_dx = player_side ? speed : -speed;
+    game->ball_y = impact_y;
+    game->ball_dy = offset * (speed + speed / 4) / reach;
+    if(abs_int(game->ball_dy) < 4) {
+        game->ball_dy = offset < 0 || (offset == 0 && (next_random(game) & 1)) ? -4 : 4;
+    }
+    if(player_side) reset_cpu_aim(game);
+    return true;
+}
+
+void rally_tick(RallyGame* game) {
+    if(game->screen != RallyCourt) return;
+    move_paddles(game);
+    if(game->serve_ticks > 0) {
+        game->serve_ticks--;
+        return;
+    }
+
+    int x_next = game->ball_x + game->ball_dx;
+    if(paddle_hit(game, x_next)) return;
+
+    game->ball_x = x_next;
+    if(x_next < -RallyBallRadius * RallyUnit ||
+       x_next >= (RallyWidth + RallyBallRadius) * RallyUnit) {
+        point(game, x_next > 0);
+        return;
+    }
+
+    int y_next = game->ball_y + game->ball_dy;
+    game->ball_y = reflect_y(y_next);
+    if(y_next <= BallMinY || y_next >= BallMaxY) game->ball_dy = -game->ball_dy;
+}
+
+void rally_input(RallyGame* game, RallyButton button, RallyAction action) {
+    if(button == RallyUp || button == RallyDown) {
+        bool* held = button == RallyUp ? &game->up_held : &game->down_held;
+        if(action == RallyRelease) *held = false;
+        if(action != RallyPress) return;
+        if(game->screen == RallySettings) {
+            int offset = button == RallyUp ? -1 : 1;
+            game->selection = (game->selection + RallyDifficultyCount + offset) % RallyDifficultyCount;
+        } else {
+            *held = true;
+        }
+        return;
+    }
+    if(button == RallyOk && action == RallyLong && game->screen != RallySettings) {
+        game->return_screen = game->screen;
+        game->selection = game->difficulty;
+        game->screen = RallySettings;
+        game->up_held = false;
+        game->down_held = false;
+        return;
+    }
+    if(action != RallyShort) return;
+    if(game->screen == RallySettings) {
+        game->screen = game->return_screen;
+        if(button == RallyOk && game->difficulty != game->selection) {
+            game->difficulty = game->selection;
+            if(game->screen == RallyCourt) {
+                serve(game, game->ball_dx < 0 ? -1 : 1, ServeDelay, true);
+            }
+        }
+    } else if(button == RallyBack) {
+        game->exit_requested = true;
+    } else if(button == RallyOk && game->screen == RallyFinished) {
+        start_match(game);
+    }
+}

@@ -1,0 +1,14 @@
+App(
+    appid="paddle_rally",
+    name="Paddle Rally",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="paddle_rally_app",
+    requires=["gui"],
+    sources=["src/*.c"],
+    stack_size=3 * 1024,
+    fap_author="maciej",
+    fap_weburl="https://github.com/maciej/flipper-pong",
+    fap_version="1.0",
+    fap_category="Games",
+    fap_description="Single-player paddle game with three difficulty levels.",
+)
